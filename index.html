@@ -1777,4 +1777,989 @@
 
     function filterDiagReview(mode) {
       document.getElementById('filterAllBtn').className = mode === 'all' ? "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white" : "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600";
-      document.getElementById('filterWrongBtn').className = mode === 'wrong' ? "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white" : "px-2.5 Bi 
+      document.getElementById('filterWrongBtn').className = mode === 'wrong' ? "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white" : "px-2.5 
+        renderDiagFullReview(mode);
+    }
+
+    function renderDiagFullReview(mode) {
+      const rep = userState.diagnosticReport;
+      if (!rep) return;
+      const container = document.getElementById('diagFullReviewList');
+      container.innerHTML = '';
+
+      const labels = ['А', 'Б', 'В', 'Г'];
+      const items = mode === 'wrong' ? rep.detailedAnswers.filter(d => !d.isCorrect) : rep.detailedAnswers;
+
+      if (items.length === 0) {
+        container.innerHTML = '<p class="text-xs text-emerald-700 font-bold p-4 bg-emerald-50 rounded-xl">Алдаатай бодлого байхгүй байна!</p>';
+        return;
+      }
+
+      items.forEach(item => {
+        const card = document.createElement('div');
+        card.className = `p-4 rounded-2xl border ${item.isCorrect ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-200 bg-rose-50/40'} space-y-2`;
+
+        const userLabelText = item.userChoice === 'DONT_KNOW' ? 'Мэдэхгүй' : (item.userChoice || 'Хоосон');
+        const correctOptIdx = labels.indexOf(item.correctChoice);
+        const correctOptLatex = item.opts[correctOptIdx] || '';
+
+        let userOptLatex = '';
+        if (labels.includes(item.userChoice)) {
+          userOptLatex = safeKatex(item.opts[labels.indexOf(item.userChoice)]);
+        }
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-slate-800">#${item.idx}. ${item.topicTitle} (${item.tier}-р анги)</span>
+            <span class="px-2 py-0.5 rounded font-bold ${item.isCorrect ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+              ${item.isCorrect ? '✓ Зөв' : '✕ Буруу'}
+            </span>
+          </div>
+          <div class="p-2.5 bg-white rounded-xl border border-slate-200/70 text-center overflow-x-auto">
+            ${safeKatex(item.q, false)}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="p-2 rounded-lg ${item.isCorrect ? 'bg-emerald-100/60 text-emerald-900' : 'bg-rose-100/60 text-rose-900'}">
+              <strong>Таны хариулт:</strong> ${userLabelText} ${userOptLatex ? `(${userOptLatex})` : ''}
+            </div>
+            <div class="p-2 rounded-lg bg-emerald-100 text-emerald-950">
+              <strong>Зөв хариу:</strong> ${item.correctChoice} (${safeKatex(correctOptLatex)})
+            </div>
+          </div>
+          <div class="text-xs text-slate-700 bg-white/80 p-2.5 rounded-lg border border-slate-200/60">
+            <strong class="text-indigo-700">Бодолт:</strong> ${safeKatex(item.exp)}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function launchRecommendedTopic(topicId) {
+      const topic = ALL_TOPICS.find(t => t.id === topicId);
+      if (!topic) return;
+      topic.unlocked = true; // Temporarily allow direct practice on recommended weak topic
+      document.getElementById('diagResultModal').classList.add('hidden');
+      selectedGradeView = topic.grade;
+      renderGradePills();
+      renderTopicNodes();
+      startPractice(topic);
+    }
+
+    function renderAsideRecommendations() {
+      const container = document.getElementById('asideRecommendedContainer');
+      const rep = userState.diagnosticReport;
+      if (!rep || !rep.weakRecommendations) return;
+
+      container.innerHTML = '';
+      if (rep.weakRecommendations.length === 0) {
+        container.innerHTML = '<p class="text-emerald-700 font-bold">Шалгалтаар алдсан сэдэв байхгүй байна!</p>';
+        return;
+      }
+
+      const seen = new Set();
+      const top4 = rep.weakRecommendations.filter(r => {
+        if (seen.has(r.topicTitle)) return false;
+        seen.add(r.topicTitle);
+        return true;
+      }).slice(0, 4);
+
+      top4.forEach(rec => {
+        const div = document.createElement('div');
+        div.className = "p-2.5 bg-white rounded-xl border border-amber-200 flex items-center justify-between gap-2";
+        div.innerHTML = `
+          <div class="min-w-0">
+            <span class="text-[10px] font-bold text-amber-700 block">${rec.tier}-р анги</span>
+            <span class="font-semibold text-slate-800 truncate block">${rec.topicTitle}</span>
+          </div>
+          <button onclick="launchRecommendedTopic('${rec.topicId}')" class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-lg text-[10px] shrink-0">Давтах</button>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function closeDiagResultAndStart() {
+      document.getElementById('diagResultModal').classList.add('hidden');
+      selectedGradeView = userState.currentGrade;
+      renderGradePills();
+      renderTopicNodes();
+      updateUI();
+    }
+
+    /* -------------------------------------------------------------
+       6. PROFILE MODAL
+    ------------------------------------------------------------- */
+    function openProfileModal() {
+      document.getElementById('profName').textContent = userState.name || "-";
+      document.getElementById('profPhone').textContent = userState.phone ? `+976 ${userState.phone} (Баталгаажсан)` : "-";
+      document.getElementById('profSchoolGrade').textContent = `${userState.schoolGrade}-р анги`;
+      document.getElementById('profAssignedGrade').textContent = `${userState.currentGrade}-р анги`;
+      document.getElementById('profDiagPct').textContent = userState.diagnosticReport ? `${userState.diagnosticReport.knowledgePct}% (${userState.diagnosticReport.totalScore}/30)` : "Өгөөгүй";
+
+      const recap = document.getElementById('profScoreRecap');
+      recap.innerHTML = '';
+      if (userState.diagnosticReport && userState.diagnosticReport.weakRecommendations) {
+        const list = userState.diagnosticReport.weakRecommendations.slice(0, 5);
+        if (list.length > 0) {
+          list.forEach(r => {
+            const p = document.createElement('p');
+            p.className = "flex items-center gap-1.5 text-slate-700";
+            p.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span> <span><strong>${r.tier}-р анги:</strong> ${r.topicTitle}</span>`;
+            recap.appendChild(p);
+          });
+        } else {
+          recap.innerHTML = '<span class="text-emerald-600 font-bold">Бүх суурь сэдвийг 100% эзэмшсэн.</span>';
+        }
+      } else {
+        recap.innerHTML = '<span class="text-slate-400">Шалгалтын дүн олдсонгүй.</span>';
+      }
+
+      document.getElementById('profileModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeProfileModal() {
+      document.getElementById('profileModal').classList.add('hidden');
+    }
+
+    function retakeDiagnostic() {
+      openConfirmModal(
+        "Шалгалтыг дахин өгөх үү?",
+        "Түвшин тогтоох 30 бодлоготой шалгалтыг шинээр эхлүүлэх үү?",
+        "Эхлүүлэх",
+        () => {
+          closeProfileModal();
+          openDiagnosticTest();
+        }
+      );
+    }
+
+    function switchAccount() {
+      openConfirmModal(
+        "Бүртгэлээс гарах уу?",
+        "Таны явц, XP, шалгалтын дүн хадгалагдсан хэвээр үлдэнэ. Утасны дугаараараа дахин нэвтэрч орж болно.",
+        "Гарах",
+        () => {
+          localStorage.removeItem(ACTIVE_KEY);
+          location.reload();
+        }
+      );
+    }
+
+    /* -------------------------------------------------------------
+       7. LEARNING ROADMAP
+    ------------------------------------------------------------- */
+    let selectedGradeView = 6;
+
+    function renderGradePills() {
+      const container = document.getElementById('gradePillsContainer');
+      container.innerHTML = '';
+      GRADE_CONFIG.forEach(item => {
+        const btn = document.createElement('button');
+        const isActive = item.grade === selectedGradeView;
+        btn.className = `px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
+          isActive ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+        }`;
+        btn.innerHTML = `<span>${item.label}</span> <span class="opacity-70 text-[10px]">(${item.count})</span>`;
+        btn.onclick = () => {
+          selectedGradeView = item.grade;
+          renderGradePills();
+          renderTopicNodes();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    const MATH_FORMULAS = [
+      '\\int_a^b f(x)\\,dx = F(b)-F(a)',
+      'e^{i\\pi}+1=0',
+      'a^2+b^2=c^2',
+      'x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}',
+      '\\sin^2 x+\\cos^2 x=1',
+      '\\lim_{x\\to 0}\\frac{\\sin x}{x}=1',
+      '\\sum_{k=1}^{n}k=\\frac{n(n+1)}{2}',
+      "f'(x)=\\lim_{h\\to 0}\\frac{f(x+h)-f(x)}{h}",
+      '\\log_a(xy)=\\log_a x+\\log_a y',
+      '(a+b)^2=a^2+2ab+b^2',
+      'S=\\pi r^2',
+      'D=b^2-4ac',
+      '\\vec a\\cdot\\vec b=|\\vec a||\\vec b|\\cos\\theta',
+      '\\binom{n}{k}=\\frac{n!}{k!(n-k)!}',
+      'V=\\tfrac{4}{3}\\pi r^3',
+      'S_n=b_1\\frac{q^n-1}{q-1}',
+      '\\int x^n\\,dx=\\frac{x^{n+1}}{n+1}+C',
+      '\\sqrt{2}\\approx 1.414',
+      '\\infty',
+      '\\Delta ABC:\\ \\angle A+\\angle B+\\angle C=180^\\circ'
+    ];
+
+    function buildPageMathBackground() {
+      const host = document.getElementById('mathBgFormulas');
+      if (!host) return;
+      host.innerHTML = '';
+      const slots = [
+        [4,8],[22,4],[48,6],[72,5],[90,10],[8,30],[34,26],[62,24],[84,34],[3,52],
+        [26,48],[52,46],[78,56],[92,60],[10,72],[36,70],[60,74],[82,80],[18,90],[46,88],[70,92]
+      ];
+      slots.forEach(([left, top], i) => {
+        const el = document.createElement('div');
+        el.className = 'math-float';
+        const size = 1.0 + ((i * 37) % 13) / 10;            // 1.0 – 2.2rem
+        const op = 0.10 + ((i * 17) % 7) / 100;             // 0.10 – 0.16
+        el.style.cssText = `left:${left}%;top:${top}%;font-size:${size}rem;opacity:${op};--rot:${(i % 2 ? 1 : -1) * (3 + (i % 5) * 2)}deg;--dur:${18 + (i % 6) * 3}s;--delay:${-(i * 1.7)}s;`;
+        el.innerHTML = safeKatex(MATH_FORMULAS[i % MATH_FORMULAS.length]);
+        host.appendChild(el);
+      });
+    }
+
+    function drawRoadmapDecor() {
+      const panel = document.getElementById('roadmapPanel');
+      const decor = document.getElementById('roadmapDecor');
+      if (!panel || !decor) return;
+      decor.innerHTML = '';
+      const h = panel.offsetHeight;
+      let i = 0;
+      for (let y = 140; y < h - 80; y += 230) {
+        const el = document.createElement('div');
+        el.className = 'rm-formula';
+        const side = i % 2 === 0;
+        el.style.cssText = `top:${y}px;${side ? 'left:3%' : 'right:3%'};font-size:${1.1 + (i % 3) * 0.35}rem;opacity:${0.13 + (i % 3) * 0.03};--rot:${side ? -6 : 6}deg;--dur:${20 + (i % 4) * 4}s;--delay:${-(i * 2.3)}s;`;
+        el.innerHTML = safeKatex(MATH_FORMULAS[(i * 3 + selectedGradeView) % MATH_FORMULAS.length]);
+        decor.appendChild(el);
+        i++;
+      }
+    }
+
+    function drawRoadmapPath() {
+      const panel = document.getElementById('roadmapPanel');
+      const svg = document.getElementById('roadmapPathSvg');
+      const container = document.getElementById('topicNodesContainer');
+      if (!panel || !svg || !container) return;
+
+      const circles = [...container.querySelectorAll('.node-circle')];
+      const w = panel.clientWidth, h = panel.offsetHeight;
+      svg.setAttribute('width', w);
+      svg.setAttribute('height', h);
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      if (circles.length < 2) { svg.innerHTML = ''; return; }
+
+      const pr = panel.getBoundingClientRect();
+      const pts = circles.map(c => {
+        const r = c.getBoundingClientRect();
+        return { x: r.left - pr.left + r.width / 2, y: r.top - pr.top + r.height / 2, done: c.dataset.state === 'done', current: c.dataset.state === 'current' };
+      });
+
+      let progressUntil = -1;
+      pts.forEach((pt, i) => { if (pt.done || pt.current) progressUntil = i; });
+
+      const seg = (a, b) => {
+        const my = (a.y + b.y) / 2;
+        return `M ${a.x} ${a.y} C ${a.x} ${my}, ${b.x} ${my}, ${b.x} ${b.y}`;
+      };
+      let base = '', prog = '';
+      for (let i = 0; i < pts.length - 1; i++) {
+        base += seg(pts[i], pts[i + 1]) + ' ';
+        if (i + 1 <= progressUntil) prog += seg(pts[i], pts[i + 1]) + ' ';
+      }
+
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="rmProg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${h}">
+            <stop offset="0%" stop-color="#34d399"/>
+            <stop offset="100%" stop-color="#818cf8"/>
+          </linearGradient>
+          <filter id="rmGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <path d="${base}" fill="none" stroke="rgba(148,163,184,.28)" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 14"/>
+        ${prog ? `<path d="${prog}" fill="none" stroke="url(#rmProg)" stroke-width="7" stroke-linecap="round" filter="url(#rmGlow)"/>` : ''}
+      `;
+    }
+
+    function scrollToCurrentTopic() {
+      const el = document.querySelector('#topicNodesContainer .node-circle[data-state="current"]');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else showToast('Энэ ангид одоогоор нээлттэй сэдэв алга.', 'info');
+    }
+
+    function renderTopicNodes() {
+      const container = document.getElementById('topicNodesContainer');
+      container.innerHTML = '';
+
+      const topics = ALL_TOPICS.filter(t => t.grade === selectedGradeView);
+      const completedInGrade = topics.filter(t => t.completed).length;
+      const gradePct = Math.round((completedInGrade / topics.length) * 100);
+      document.getElementById('selectedGradeProgressLabel').textContent = `${selectedGradeView}-р ангийн явц: ${completedInGrade}/${topics.length} (${gradePct}%)`;
+      document.getElementById('selectedGradeProgressBar').style.width = `${gradePct}%`;
+
+      const isOpen = t => t.unlocked || userState.completedTopicIds.includes(t.id);
+      const currentTopicObj = topics.find(t => isOpen(t) && !t.completed);
+      const gradeLabel = (GRADE_CONFIG.find(g => g.grade === selectedGradeView) || {}).label || `${selectedGradeView}-р анги`;
+
+      // ---- Unit banner ----
+      const banner = document.createElement('div');
+      banner.className = 'w-full max-w-md rounded-2xl p-[1.5px] bg-gradient-to-r from-indigo-400 via-violet-400 to-fuchsia-400 shadow-xl shadow-indigo-950/50';
+      banner.innerHTML = `
+        <div class="rounded-2xl bg-slate-900/90 backdrop-blur px-5 py-4 flex items-center gap-4">
+          <div class="relative w-14 h-14 rounded-full shrink-0" style="background:conic-gradient(#34d399 ${gradePct * 3.6}deg, rgba(255,255,255,.12) 0)">
+            <div class="absolute inset-[5px] rounded-full bg-slate-900 flex items-center justify-center text-[13px] font-black text-emerald-300">${gradePct}%</div>
+          </div>
+          <div class="flex-1 min-w-0">
+            <span class="text-[10px] font-bold uppercase tracking-widest text-indigo-300 block">Сургалтын бүлэг</span>
+            <h2 class="text-lg font-black text-white leading-tight truncate">${gradeLabel}</h2>
+            <span class="text-[11px] text-slate-400">${completedInGrade} / ${topics.length} сэдэв эзэмшсэн</span>
+          </div>
+          <button type="button" onclick="scrollToCurrentTopic()" class="shrink-0 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold border border-white/15 transition flex items-center gap-1.5">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Одоо
+          </button>
+        </div>`;
+      container.appendChild(banner);
+
+      topics.forEach((topic, idx) => {
+        const offset = Math.round(Math.sin(idx * 0.95) * 64);
+
+        const unlocked = isOpen(topic);
+        const completed = topic.completed;
+        const isCurrent = currentTopicObj && currentTopicObj.id === topic.id;
+
+        let state = 'locked', icon = '<i data-lucide="lock" class="w-6 h-6"></i>';
+        if (completed) { state = 'done'; icon = '<i data-lucide="check" class="w-9 h-9 stroke-[3]"></i>'; }
+        else if (isCurrent) { state = 'current'; icon = '<i data-lucide="play" class="w-8 h-8 fill-white pl-0.5"></i>'; }
+        else if (unlocked) { state = 'open'; icon = '<i data-lucide="play" class="w-7 h-7 fill-white pl-0.5"></i>'; }
+
+        const nodeWrapper = document.createElement('div');
+        nodeWrapper.className = 'group flex flex-col items-center cursor-pointer select-none';
+        nodeWrapper.style.transform = `translateX(${offset}px)`;
+
+        nodeWrapper.innerHTML = `
+          <div class="relative">
+            ${isCurrent ? '<span class="start-bubble">ЭХЛЭХ</span>' : ''}
+            <div class="node-circle node-${state} ${unlocked ? 'node-active' : ''}" data-state="${state}">
+              ${icon}
+              <span class="node-index">${topic.index}</span>
+            </div>
+          </div>
+          <div class="mt-3 text-center max-w-[170px]">
+            <span class="node-title text-xs font-bold line-clamp-2 leading-snug">${topic.title}</span>
+            ${completed && topic.accuracy ? `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 text-[10px] font-bold border border-emerald-400/20">★ ${topic.accuracy}%</span>` : ''}
+          </div>
+        `;
+
+        nodeWrapper.onclick = () => {
+          if (unlocked) {
+            startPractice(topic);
+          } else {
+            showToast("Энэ сэдвийг нээхийн тулд өмнөх сэдвийг 85% (13/15)-аас дээш бодоорой.", "info");
+          }
+        };
+
+        container.appendChild(nodeWrapper);
+      });
+
+      lucide.createIcons();
+      requestAnimationFrame(() => { drawRoadmapDecor(); drawRoadmapPath(); });
+    }
+
+    let _rmResizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(_rmResizeTimer);
+      _rmResizeTimer = setTimeout(() => { drawRoadmapDecor(); drawRoadmapPath(); }, 120);
+    });
+
+    /* -------------------------------------------------------------
+       8. GRADE-APPROPRIATE PRACTICE ENGINE (15 RANDOMIZED PROBLEMS)
+    ------------------------------------------------------------- */
+    let currentTopic = null;
+    let practiceQueue = [];
+    let firstPassTotal = 15;
+    let firstPassAnswered = 0;
+    let firstPassCorrect = 0;
+    let diffStats = { easy: { ok: 0, total: 0 }, medium: { ok: 0, total: 0 }, hard: { ok: 0, total: 0 } };
+    let activeQuestion = null;
+
+    function buildShuffledQuestion(topicId, index, difficulty, questionLatex, correctLatex, rawDistractors, steps) {
+      // Ensure 3 distinct distractors that never equal correctLatex
+      const seen = new Set([correctLatex]);
+      const finalDistractors = [];
+      for (const d of rawDistractors) {
+        if (!seen.has(d) && finalDistractors.length < 3) {
+          seen.add(d);
+          finalDistractors.push(d);
+        }
+      }
+      let fallback = 1;
+      while (finalDistractors.length < 3) {
+        const candidate = `${fallback * 7 + index}`;
+        if (!seen.has(candidate)) {
+          seen.add(candidate);
+          finalDistractors.push(candidate);
+        }
+        fallback++;
+      }
+
+      const rawOptions = [
+        { latex: correctLatex, isRight: true },
+        ...finalDistractors.map(l => ({ latex: l, isRight: false }))
+      ];
+      const shuffled = shuffleArray(rawOptions);
+      const labels = ['А', 'Б', 'В', 'Г'];
+      let correctLabel = 'А';
+
+      const options = shuffled.map((item, idx) => {
+        if (item.isRight) correctLabel = labels[idx];
+        return { label: labels[idx], latex: item.latex };
+      });
+
+      return {
+        id: `${topicId}_q${index}`,
+        index,
+        difficulty,
+        isRedo: false,
+        redoCount: 0,
+        questionLatex,
+        options,
+        correct: correctLabel,
+        correctLatex,
+        steps
+      };
+    }
+
+    function generate15Problems(topic) {
+      const list = [];
+      const g = topic.grade;
+
+      for (let i = 1; i <= 15; i++) {
+        const diff = i <= 4 ? 'easy' : (i <= 10 ? 'medium' : 'hard');
+        let qLatex = '', ansLatex = '', dists = [], steps = [];
+
+        if (g === 6) {
+          if (diff === 'easy') {
+            const d = (i % 3) + 5;
+            const a = i, b = 2;
+            qLatex = `\\frac{${a}}{${d}} + \\frac{${b}}{${d}} = ?`;
+            ansLatex = `\\frac{${a + b}}{${d}}`;
+            dists = [`\\frac{${a + b}}{${d * 2}}`, `\\frac{${a + b + 1}}{${d}}`, `\\frac{${a}}{${d}}`];
+            steps = [`1. Ижил хуваарьтай (${d}) тул хүртвэрүүдийг нэмнэ.`, `2. \\(${a} + ${b} = ${a + b}\\), хариу: \\(\\frac{${a + b}}{${d}}\\)`];
+          } else if (diff === 'medium') {
+            const x = i + 2;
+            const b = i % 4 + 2;
+            const c = x + b;
+            qLatex = `x + ${b} = ${c} \\implies x = ?`;
+            ansLatex = `${x}`;
+            dists = [`${x + b}`, `${x - 1}`, `${c + b}`];
+            steps = [`1. Хоёр талаас ${b}-г хасна: \\(x = ${c} - ${b}\\)`, `2. \\(x = ${x}\\)`];
+          } else {
+            const a = -1 * (i + 3), b = -1 * (i % 5 + 2);
+            const res = a - b;
+            qLatex = `(${a}) - (${b}) = ?`;
+            ansLatex = `${res}`;
+            dists = [`${a + b}`, `${-res}`, `${res + 4}`];
+            steps = [`1. Хаалт задалбал хасах хасах нэмэх болно: \\(${a} + ${-b}\\)`, `2. Хариу: \\(${res}\\)`];
+          }
+        } else if (g === 7) {
+          if (diff === 'easy') {
+            const p1 = i + 2, p2 = 3, p3 = i + 1; // diff = 4
+            qLatex = `\\frac{2^{${p1}} \\cdot 2^{${p2}}}{2^{${p3}}} = ?`;
+            ansLatex = `16`;
+            dists = [`8`, `32`, `4`];
+            steps = [`1. Ижил суурьтай зэргийн чанар: \\(2^{${p1}+${p2}-${p3}} = 2^4\\)`, `2. \\(2^4 = 16\\)`];
+          } else if (diff === 'medium') {
+            const a = 30 + i * 3, b = 45;
+            const c = 180 - a - b;
+            qLatex = `\\text{Гурвалжны 2 өнцөг } ${a}^\\circ \\text{ ба } ${b}^\\circ \\text{ бол 3 дахь өнцөг:}`;
+            ansLatex = `${c}^\\circ`;
+            dists = [`${c + 10}^\\circ`, `${c - 5}^\\circ`, `${180 - a}^\\circ`];
+            steps = [`1. Гурвалжны дотоод өнцгийн нийлбэр \\(180^\\circ\\).`, `2. \\(180^\\circ - (${a}^\\circ + ${b}^\\circ) = ${c}^\\circ\\)`];
+          } else {
+            const x = (i - 8);
+            const left = 5 * x - 3;
+            qLatex = `5x - 3 = ${left} \\implies x = ?`;
+            ansLatex = `${x}`;
+            dists = [`${x + 2}`, `${-x}`, `${x - 3}`];
+            steps = [`1. \\(5x = ${left} + 3 = ${5 * x}\\)`, `2. \\(x = ${x}\\)`];
+          }
+        } else if (g === 8) {
+          if (diff === 'easy') {
+            const b = i + 2;
+            qLatex = `x^2 - ${b * b} = ?`;
+            ansLatex = `(x - ${b})(x + ${b})`;
+            dists = [`(x - ${b})^2`, `(x - ${b * b})(x + 1)`, `(x + ${b})^2`];
+            steps = [`1. Квадратуудын ялгавар: \\(a^2 - b^2 = (a-b)(a+b)\\)`, `2. \\(x^2 - ${b}^2 = (x - ${b})(x + ${b})\\)`];
+          } else if (diff === 'medium') {
+            const k = i - 2;
+            const xInt = (i % 4) + 1;
+            const b = k * xInt;
+            qLatex = `y = ${k}x - ${b} \\text{ шулуун } Ox \\text{ тэнхлэгийг огтлох цэг:}`;
+            ansLatex = `(${xInt}, 0)`;
+            dists = [`(0, -${b})`, `(-${xInt}, 0)`, `(${b}, 0)`];
+            steps = [`1. \\(Ox\\) тэнхлэгтэй огтлолцоход \\(y = 0\\).`, `2. \\(${k}x - ${b} = 0 \\implies x = ${xInt}\\), цэг: \\((${xInt}, 0)\\)`];
+          } else {
+            const triples = [[3,4,5],[6,8,10],[5,12,13],[8,15,17],[9,12,15]];
+            const [a,b,c] = triples[i % triples.length];
+            qLatex = `\\text{Катетууд нь } ${a} \\text{ ба } ${b} \\text{ тэгш өнцөгт гурвалжны гипотенуз:}`;
+            ansLatex = `${c}`;
+            dists = [`${a + b}`, `${c + 2}`, `${c - 1}`];
+            steps = [`1. Пифагорын теорем: \\(c = \\sqrt{${a}^2 + ${b}^2}\\)`, `2. \\(c = \\sqrt{${a*a + b*b}} = ${c}\\)`];
+          }
+        } else if (g === 9) {
+          if (diff === 'easy') {
+            const r1 = i, r2 = i + 3;
+            const sum = r1 + r2, prod = r1 * r2;
+            qLatex = `x^2 - ${sum}x + ${prod} = 0 \\text{ язгуурууд:}`;
+            ansLatex = `x_1=${r1}, \\, x_2=${r2}`;
+            dists = [`x_1=-${r1}, \\, x_2=-${r2}`, `x_1=1, \\, x_2=${prod}`, `x_1=${r1+1}, \\, x_2=${r2-1}`];
+            steps = [`1. Виетийн теорем: \\(x_1 + x_2 = ${sum}, \\; x_1 \\cdot x_2 = ${prod}\\)`, `2. Язгуурууд: \\(${r1}\\) ба \\(${r2}\\)`];
+          } else if (diff === 'medium') {
+            const h = (i % 5) + 1;
+            const c = h * h - 4;
+            qLatex = `y = x^2 - ${2 * h}x ${c >= 0 ? '+ ' + c : c} \\text{ оройн координат:}`;
+            ansLatex = `(${h}, -4)`;
+            dists = [`(-${h}, -4)`, `(${h}, 4)`, `(${2*h}, ${c})`];
+            steps = [`1. \\(x_0 = \\frac{-b}{2a} = \\frac{${2*h}}{2} = ${h}\\)`, `2. \\(y_0 = ${h}^2 - ${2*h}(${h}) + (${c}) = -4\\)`];
+          } else {
+            const q = 2, b1 = i - 8;
+            const s3 = b1 * (1 + 2 + 4);
+            qLatex = `b_1 = ${b1}, \\, q = 2 \\text{ геометр прогрессийн } S_3 = ?`;
+            ansLatex = `${s3}`;
+            dists = [`${b1 * 4}`, `${s3 + b1}`, `${s3 - 2}`];
+            steps = [`1. \\(S_3 = b_1 + b_1 q + b_1 q^2 = ${b1}(1 + 2 + 4)\\)`, `2. \\(S_3 = ${b1} \\cdot 7 = ${s3}\\)`];
+          }
+        } else if (g === 10) {
+          if (diff === 'easy') {
+            const p = i + 1;
+            qLatex = `\\log_2 ${Math.pow(2, p)} = ?`;
+            ansLatex = `${p}`;
+            dists = [`${p + 1}`, `${Math.pow(2, p - 1)}`, `${p - 1}`];
+            steps = [`1. \\(${Math.pow(2, p)} = 2^{${p}}\\) тул \\(\\log_2(2^{${p}}) = ${p}\\).`];
+          } else if (diff === 'medium') {
+            const c = (i % 5) + 2;
+            qLatex = `f(x) = \\sqrt{${2 * c} - 2x} \\text{ тодорхойлогдох муж:}`;
+            ansLatex = `x \\le ${c}`;
+            dists = [`x \\ge ${c}`, `x < ${c}`, `x > ${2 * c}`];
+            steps = [`1. Язгуур доорх илэрхийлэл сөрөг биш байна: \\(${2*c} - 2x \\ge 0\\)`, `2. \\(2x \\le ${2*c} \\implies x \\le ${c}\\)`];
+          } else {
+            const a1 = i - 9, a2 = 2, b1 = 3, b2 = -1;
+            const dot = a1 * b1 + a2 * b2;
+            qLatex = `\\vec{a}=(${a1}, ${a2}), \\; \\vec{b}=(${b1}, ${b2}) \\implies \\vec{a}\\cdot\\vec{b} = ?`;
+            ansLatex = `${dot}`;
+            dists = [`${a1 * b1 - a2 * b2}`, `${dot + 3}`, `${a1 + b1}`];
+            steps = [`1. Скаляр үржвэр: \\(\\vec{a}\\cdot\\vec{b} = ${a1}\\cdot${b1} + ${a2}\\cdot(${b2})\\)`, `2. Хариу: \\(${dot}\\)`];
+          }
+        } else if (g === 11) {
+          if (diff === 'easy') {
+            const a = i + 1, b = i + 2;
+            qLatex = `f(x) = ${a}x^2 - ${b}x + 5 \\implies f'(x) = ?`;
+            ansLatex = `${2 * a}x - ${b}`;
+            dists = [`${a}x - ${b}`, `${2 * a}x^2 - ${b}`, `${2 * a}x + 5`];
+            steps = [`1. \\((x^n)' = n x^{n-1}\\) томьёогоор: \\(f'(x) = ${2*a}x - ${b}\\)`];
+          } else if (diff === 'medium') {
+            const a = i;
+            qLatex = `\\lim_{x \\to ${a}} \\frac{x^2 - ${a * a}}{x - ${a}} = ?`;
+            ansLatex = `${2 * a}`;
+            dists = [`${a}`, `0`, `${a * a}`];
+            steps = [`1. Хүртвэрийг задалбал: \\(\\frac{(x-${a})(x+${a})}{x-${a}} = x + ${a}\\)`, `2. \\(x \\to ${a}\\) үед \\(${a} + ${a} = ${2*a}\\)`];
+          } else {
+            const x0 = i - 9;
+            const k = 2 * x0 + 3;
+            qLatex = `y = x^2 + 3x - 1 \\text{ муруйн } x_0=${x0} \\text{ цэг дэх налуу } k = ?`;
+            ansLatex = `${k}`;
+            dists = [`${k + 2}`, `${x0 * x0 + 3 * x0}`, `${2 * x0}`];
+            steps = [`1. \\(y'(x) = 2x + 3\\)`, `2. \\(k = y'(${x0}) = 2(${x0}) + 3 = ${k}\\)`];
+          }
+        } else {
+          // Grade 12
+          if (diff === 'easy') {
+            const a = i * 3;
+            qLatex = `\\int ${a}x^2 \\, dx = ?`;
+            ansLatex = `${i}x^3 + C`;
+            dists = [`${a}x^3 + C`, `${2 * a}x + C`, `${i}x^2 + C`];
+            steps = [`1. \\(\\int x^2 dx = \\frac{x^3}{3} + C\\)`, `2. \\(${a}\\cdot \\frac{x^3}{3} + C = ${i}x^3 + C\\)`];
+          } else if (diff === 'medium') {
+            const u = i - 3;
+            const val = u * u;
+            qLatex = `\\int_{0}^{${u}} 2x \\, dx = ?`;
+            ansLatex = `${val}`;
+            dists = [`${2 * u}`, `${val + 2}`, `${u}`];
+            steps = [`1. Эх функц нь \\(x^2\\).`, `2. \\([x^2]_{0}^{${u}} = ${u}^2 - 0 = ${val}\\)`];
+          } else {
+            const u = i - 9;
+            const val = u * u * u + u;
+            qLatex = `\\int_{0}^{${u}} (3x^2 + 1) \\, dx = ?`;
+            ansLatex = `${val}`;
+            dists = [`${val + 3}`, `${3 * u * u + 1}`, `${u * u * u}`];
+            steps = [`1. Эх функц: \\(x^3 + x\\).`, `2. \\([x^3 + x]_0^{${u}} = ${u}^3 + ${u} = ${val}\\)`];
+          }
+        }
+
+        list.push(buildShuffledQuestion(topic.id, i, diff, qLatex, ansLatex, dists, steps));
+      }
+      return list;
+    }
+
+    function startPractice(topic) {
+      currentTopic = topic;
+      practiceQueue = generate15Problems(topic);
+      firstPassTotal = 15;
+      firstPassAnswered = 0;
+      firstPassCorrect = 0;
+      diffStats = { easy: { ok: 0, total: 0 }, medium: { ok: 0, total: 0 }, hard: { ok: 0, total: 0 } };
+
+      document.getElementById('practiceTopicTitle').textContent = `${topic.grade}-р анги: ${topic.title}`;
+      document.getElementById('practiceModal').classList.remove('hidden');
+      loadNextPracticeItem();
+    }
+
+    function confirmClosePractice() {
+      if (firstPassAnswered > 0 && practiceQueue.length > 0) {
+        openConfirmModal(
+          "Дасгалаас гарах уу?",
+          "Таны одоо бодож буй дасгалын явц хадгалагдахгүй. Гарах уу?",
+          "Гарах",
+          () => closePracticeModal()
+        );
+      } else {
+        closePracticeModal();
+      }
+    }
+
+    function loadNextPracticeItem() {
+      const feedbackBox = document.getElementById('practiceFeedbackBox');
+      feedbackBox.classList.add('hidden');
+      document.getElementById('btnContinuePractice').disabled = true;
+
+      if (practiceQueue.length === 0) {
+        finishPractice();
+        return;
+      }
+
+      activeQuestion = practiceQueue.shift();
+
+      if (!activeQuestion.isRedo) {
+        document.getElementById('practiceProgressBadge').textContent = `Бодлого ${firstPassAnswered + 1} / ${firstPassTotal}`;
+        document.getElementById('practiceProgressBar').style.width = `${Math.round(((firstPassAnswered + 1) / firstPassTotal) * 100)}%`;
+      } else {
+        document.getElementById('practiceProgressBadge').textContent = `Алдаа залруулах давталт (Үлдсэн: ${practiceQueue.length + 1})`;
+        document.getElementById('practiceProgressBar').style.width = `100%`;
+      }
+
+      const livePct = firstPassAnswered > 0 ? Math.round((firstPassCorrect / firstPassAnswered) * 100) : 0;
+      document.getElementById('practiceLiveAccuracy').textContent = `Үнэлгээ: ${livePct}%`;
+
+      const diffTag = document.getElementById('practiceDifficultyTag');
+      if (activeQuestion.isRedo) {
+        diffTag.textContent = "Алдаа засах давталт";
+        diffTag.className = "text-xs font-bold uppercase tracking-wider px-2.5 py-1 bg-purple-50 text-purple-700 rounded-md border border-purple-200";
+      } else if (activeQuestion.difficulty === 'easy') {
+        diffTag.textContent = "Хялбар түвшин (1-4)";
+        diffTag.className = "text-xs font-bold uppercase tracking-wider px-2.5 py-1 bg-emerald-50 text-emerald-600 rounded-md border border-emerald-200";
+      } else if (activeQuestion.difficulty === 'medium') {
+        diffTag.textContent = "Дунд түвшин (5-10)";
+        diffTag.className = "text-xs font-bold uppercase tracking-wider px-2.5 py-1 bg-amber-50 text-amber-600 rounded-md border border-amber-200";
+      } else {
+        diffTag.textContent = "Ахисан түвшин (11-15)";
+        diffTag.className = "text-xs font-bold uppercase tracking-wider px-2.5 py-1 bg-rose-50 text-rose-600 rounded-md border border-rose-200";
+      }
+
+      document.getElementById('practiceQuestionText').innerHTML = safeKatex(activeQuestion.questionLatex, true);
+
+      const optContainer = document.getElementById('practiceOptionsContainer');
+      optContainer.innerHTML = '';
+      activeQuestion.options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.dataset.label = opt.label;
+        btn.className = "w-full p-4 rounded-2xl border-2 border-slate-200 hover:border-indigo-400 bg-white text-slate-800 font-medium text-left transition flex items-center justify-between group";
+        btn.innerHTML = `
+          <div class="flex items-center gap-3">
+            <span class="w-8 h-8 rounded-xl bg-slate-100 group-hover:bg-indigo-50 text-slate-600 group-hover:text-indigo-600 flex items-center justify-center font-bold text-sm shrink-0">${opt.label}</span>
+            <span class="text-base">${safeKatex(opt.latex)}</span>
+          </div>
+        `;
+        btn.onclick = () => selectPracticeAnswer(btn, opt.label);
+        optContainer.appendChild(btn);
+      });
+
+      document.getElementById('mistakeQueueCount').textContent = `Алдаа залруулах дараалал: ${practiceQueue.length}`;
+      lucide.createIcons();
+    }
+
+    function selectPracticeAnswer(btnElement, selectedLabel) {
+      const optButtons = document.querySelectorAll('#practiceOptionsContainer button');
+      optButtons.forEach(b => {
+        b.disabled = true;
+        // Highlight ACTUAL correct answer in green ALWAYS so user sees truth
+        if (b.dataset.label === activeQuestion.correct) {
+          b.classList.remove('border-slate-200');
+          b.classList.add('border-emerald-500', 'bg-emerald-50', 'text-emerald-900');
+          b.insertAdjacentHTML('beforeend', '<span class="text-xs font-bold text-emerald-700 shrink-0">✓ Зөв</span>');
+        }
+      });
+
+      const isCorrect = selectedLabel === activeQuestion.correct;
+      const feedbackBox = document.getElementById('practiceFeedbackBox');
+      const btnContinue = document.getElementById('btnContinuePractice');
+
+      if (!activeQuestion.isRedo) {
+        firstPassAnswered++;
+        diffStats[activeQuestion.difficulty].total++;
+        if (isCorrect) {
+          firstPassCorrect++;
+          diffStats[activeQuestion.difficulty].ok++;
+        }
+      }
+
+      if (isCorrect) {
+        userState.xp += activeQuestion.isRedo ? 10 : 20;
+        saveState();
+
+        feedbackBox.className = "p-4 rounded-2xl text-sm space-y-1 border bg-emerald-50 border-emerald-200 text-emerald-900";
+        feedbackBox.innerHTML = `<div class="font-bold flex items-center gap-2"><i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600"></i> Зөв хариуллаа! (+${activeQuestion.isRedo ? 10 : 20} XP)</div>`;
+        feedbackBox.classList.remove('hidden');
+      } else {
+        btnElement.classList.remove('border-slate-200');
+        btnElement.classList.add('border-rose-500', 'bg-rose-50', 'text-rose-900');
+        btnElement.insertAdjacentHTML('beforeend', '<span class="text-xs font-bold text-rose-600 shrink-0">✕ Таны хариулт</span>');
+
+        feedbackBox.className = "p-4 rounded-2xl text-sm space-y-2 border bg-rose-50 border-rose-200 text-slate-800";
+        feedbackBox.innerHTML = `
+          <div class="flex items-center gap-2 text-rose-700 font-bold">
+            <i data-lucide="alert-circle" class="w-5 h-5"></i>
+            <span>Буруу байна! Жинхэнэ зөв хариу: ${activeQuestion.correct} (${safeKatex(activeQuestion.correctLatex)})</span>
+          </div>
+          <div class="space-y-1 pl-3 border-l-2 border-rose-300 text-xs">${activeQuestion.steps.map(s => `<div>${s}</div>`).join('')}</div>
+        `;
+        renderMathInElement(feedbackBox, { delimiters: [{left:'\\(',right:'\\)',display:false},{left:'\\[',right:'\\]',display:true}] });
+        feedbackBox.classList.remove('hidden');
+
+        // IF CONDITION: Cap redo attempts at 2 so queue never loops infinitely
+        if (activeQuestion.redoCount < 2) {
+          const variant = JSON.parse(JSON.stringify(activeQuestion));
+          variant.isRedo = true;
+          variant.redoCount = (activeQuestion.redoCount || 0) + 1;
+          variant.questionLatex = `\\text{[Алдаа засах]} \\; ` + variant.questionLatex.replace(/^\\text\{\[Алдаа засах\]\} \\; /, '');
+          practiceQueue.push(variant);
+        }
+      }
+
+      const livePct = Math.round((firstPassCorrect / Math.max(firstPassAnswered, 1)) * 100);
+      document.getElementById('practiceLiveAccuracy').textContent = `Үнэлгээ: ${livePct}%`;
+      btnContinue.disabled = false;
+      btnContinue.focus();
+      lucide.createIcons();
+    }
+
+    function nextPracticeQuestion() {
+      loadNextPracticeItem();
+    }
+
+    function finishPractice() {
+      closePracticeModal();
+      const accuracy = Math.round((firstPassCorrect / firstPassTotal) * 100);
+      const passed = accuracy >= 85; // 13 / 15 = 87%
+
+      const iconBox = document.getElementById('pracSumIconBox');
+      const title = document.getElementById('pracSumTitle');
+      const subtitle = document.getElementById('pracSumSubtitle');
+      const recBox = document.getElementById('pracSumRecommendBox');
+
+      document.getElementById('pracSumPct').textContent = `${accuracy}%`;
+      document.getElementById('pracSumScoreDetail').textContent = `Анхны бодолтоор ${firstPassCorrect} / ${firstPassTotal} зөв бодсон`;
+
+      // Difficulty breakdown
+      const diffEl = document.getElementById('pracSumDiffBreakdown');
+      const labels = { easy: 'Хялбар', medium: 'Дунд', hard: 'Ахисан' };
+      diffEl.innerHTML = ['easy', 'medium', 'hard'].map(k => {
+        const d = diffStats[k];
+        const p = d.total > 0 ? Math.round((d.ok / d.total) * 100) : 0;
+        return `<div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl"><span class="text-slate-500 block">${labels[k]}</span><strong class="text-slate-900">${d.ok}/${d.total} (${p}%)</strong></div>`;
+      }).join('');
+
+      if (passed) {
+        iconBox.className = "w-14 h-14 rounded-2xl mx-auto flex items-center justify-center bg-emerald-100 text-emerald-600";
+        iconBox.innerHTML = '<i data-lucide="trophy" class="w-8 h-8"></i>';
+        title.textContent = "Сэдвийг амжилттай эзэмшлээ!";
+        subtitle.textContent = `${currentTopic.title} сэдвээр 85%-иас дээш буюу ${accuracy}% үнэлгээ авч дараагийн сэдэв нээгдлээ.`;
+        recBox.classList.add('hidden');
+
+        currentTopic.completed = true;
+        currentTopic.accuracy = accuracy;
+        if (!userState.completedTopicIds.includes(currentTopic.id)) {
+          userState.completedTopicIds.push(currentTopic.id);
+        }
+        userState.topicAccuracies = userState.topicAccuracies || {};
+        userState.topicAccuracies[currentTopic.id] = accuracy;
+
+        const currIdx = ALL_TOPICS.findIndex(t => t.id === currentTopic.id);
+        if (currIdx !== -1 && currIdx + 1 < ALL_TOPICS.length) {
+          ALL_TOPICS[currIdx + 1].unlocked = true;
+        }
+        userState.xp += 100;
+        saveState();
+        renderTopicNodes();
+      } else {
+        iconBox.className = "w-14 h-14 rounded-2xl mx-auto flex items-center justify-center bg-amber-100 text-amber-600";
+        iconBox.innerHTML = '<i data-lucide="refresh-cw" class="w-8 h-8"></i>';
+        title.textContent = "Давтах шаардлагатай байна";
+        subtitle.textContent = `Таны мэдлэг ${accuracy}% гарлаа. Дараагийн сэдвийг нээхийн тулд 85% (13/15) авах шаардлагатай.`;
+
+        const weakDiffs = ['easy', 'medium', 'hard'].filter(k => diffStats[k].total > 0 && (diffStats[k].ok / diffStats[k].total) < 0.7).map(k => labels[k]);
+        recBox.innerHTML = `<strong>Зөвлөмж:</strong> Энэ сэдвийн <u>${weakDiffs.join(', ') || 'зарим'}</u> түвшний бодлогууд дээр алдаа гарсан тул 'Онол' хэсгийг харж байгаад дахин бодохыг зөвлөж байна.`;
+        recBox.classList.remove('hidden');
+      }
+
+      document.getElementById('pracSumRetryBtn').onclick = () => {
+        closePracticeSummary();
+        startPractice(currentTopic);
+      };
+
+      document.getElementById('practiceSummaryModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closePracticeModal() {
+      document.getElementById('practiceModal').classList.add('hidden');
+    }
+    function closePracticeSummary() {
+      document.getElementById('practiceSummaryModal').classList.add('hidden');
+    }
+
+    function toggleTheoryDrawer() {
+      const modal = document.getElementById('theoryModal');
+      if (modal.classList.contains('hidden')) {
+        const g = currentTopic ? currentTopic.grade : 6;
+        const content = document.getElementById('theoryContent');
+        content.innerHTML = `
+          <div class="p-3 bg-indigo-50/70 rounded-xl border border-indigo-100">
+            <h4 class="font-bold text-indigo-900 mb-1">${g}-р ангийн түлхүүр дүрэм</h4>
+            <p>${g <= 7 ? 'Бутархайг нэмэхдээ ижил хуваарьт оруулна: \\[\\frac{a}{c} + \\frac{b}{c} = \\frac{a+b}{c}\\] Зэрэг: \\[a^m \\cdot a^n = a^{m+n}\\]' : (g <= 9 ? 'Квадратуудын ялгавар: \\[a^2 - b^2 = (a-b)(a+b)\\] Виетийн теорем: \\[x_1+x_2=-\\frac{b}{a}, \\; x_1 x_2=\\frac{c}{a}\\]' : 'Уламжлал ба интеграл: \\[(x^n)\' = nx^{n-1}, \\quad \\int_a^b f(x)dx = F(b)-F(a)\\]')}</p>
+          </div>
+        `;
+        renderMathInElement(content, { delimiters: [{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}] });
+        modal.classList.remove('hidden');
+      } else {
+        modal.classList.add('hidden');
+      }
+    }
+
+    /* -------------------------------------------------------------
+       9. DAILY REVIEW (PROPERLY VALIDATED WITH % & RECOMMENDATIONS)
+    ------------------------------------------------------------- */
+    const REVIEW_ITEMS = [
+      { grade: 6, topic: "Энгийн бутархайн нэмэх, хасах", q: "\\frac{2}{3} + \\frac{1}{4} = ?", opts: ["\\frac{11}{12}", "\\frac{3}{7}", "\\frac{3}{12}", "\\frac{8}{12}"], ans: "А", exp: "\\frac{8}{12} + \\frac{3}{12} = \\frac{11}{12}." },
+      { grade: 9, topic: "Квадрат тэгшитгэл", q: "x^2 - 9 = 0 \\implies x = ?", opts: ["3", "\\pm 3", "9", "-3"], ans: "Б", exp: "(x-3)(x+3)=0 \\implies x = 3 \\text{ эсвэл } x = -3." },
+      { grade: 10, topic: "Логарифмын чанар", q: "\\log_3 27 = ?", opts: ["9", "1", "3", "6"], ans: "В", exp: "3^3 = 27 \\text{ тул } \\log_3 27 = 3." }
+    ];
+    let reviewIdx = 0;
+    let reviewCorrect = 0;
+    let reviewMistakes = [];
+
+    function openDailyReview() {
+      reviewIdx = 0;
+      reviewCorrect = 0;
+      reviewMistakes = [];
+      document.getElementById('reviewBody').classList.remove('hidden');
+      document.getElementById('reviewSummaryBody').classList.add('hidden');
+      document.getElementById('dailyReviewModal').classList.remove('hidden');
+      loadReviewQuestion();
+    }
+
+    function closeDailyReview() {
+      document.getElementById('dailyReviewModal').classList.add('hidden');
+    }
+
+    function loadReviewQuestion() {
+      if (reviewIdx >= REVIEW_ITEMS.length) {
+        finishDailyReview();
+        return;
+      }
+
+      const item = REVIEW_ITEMS[reviewIdx];
+      document.getElementById('reviewCounter').textContent = `${reviewIdx + 1}/${REVIEW_ITEMS.length}`;
+      document.getElementById('reviewTopicTag').textContent = `${item.grade}-р анги • ${item.topic}`;
+      document.getElementById('reviewQuestionContainer').innerHTML = safeKatex(item.q, true);
+      document.getElementById('reviewFeedbackBox').classList.add('hidden');
+      document.getElementById('btnReviewNext').classList.add('hidden');
+
+      const optContainer = document.getElementById('reviewOptionsContainer');
+      optContainer.innerHTML = '';
+      const labels = ['А', 'Б', 'В', 'Г'];
+
+      item.opts.forEach((opt, i) => {
+        const label = labels[i];
+        const btn = document.createElement('button');
+        btn.dataset.label = label;
+        btn.className = "p-3 bg-white border-2 border-slate-200 hover:border-indigo-500 rounded-xl font-bold text-slate-700 transition flex items-center justify-center gap-2";
+        btn.innerHTML = `<span class="text-xs text-slate-400">${label})</span> ${safeKatex(opt)}`;
+        btn.onclick = () => checkReviewAnswer(btn, label, item);
+        optContainer.appendChild(btn);
+      });
+    }
+
+    function checkReviewAnswer(clickedBtn, selectedLabel, item) {
+      const btns = document.querySelectorAll('#reviewOptionsContainer button');
+      btns.forEach(b => {
+        b.disabled = true;
+        if (b.dataset.label === item.ans) {
+          b.classList.remove('border-slate-200');
+          b.classList.add('border-emerald-500', 'bg-emerald-50', 'text-emerald-800');
+        }
+      });
+
+      const fb = document.getElementById('reviewFeedbackBox');
+      if (selectedLabel === item.ans) {
+        reviewCorrect++;
+        fb.className = "p-3.5 rounded-xl border text-xs space-y-1 bg-emerald-50 border-emerald-200 text-emerald-900";
+        fb.innerHTML = `<strong>✓ Зөв!</strong> ${safeKatex(item.exp)}`;
+      } else {
+        clickedBtn.classList.remove('border-slate-200');
+        clickedBtn.classList.add('border-rose-500', 'bg-rose-50', 'text-rose-800');
+        reviewMistakes.push(item);
+        fb.className = "p-3.5 rounded-xl border text-xs space-y-1 bg-rose-50 border-rose-200 text-rose-900";
+        fb.innerHTML = `<strong>✕ Буруу! Зөв хариу: ${item.ans}.</strong> Тайлбар: ${safeKatex(item.exp)}`;
+      }
+      fb.classList.remove('hidden');
+      document.getElementById('btnReviewNext').classList.remove('hidden');
+    }
+
+    function nextReviewQuestion() {
+      reviewIdx++;
+      loadReviewQuestion();
+    }
+
+    function finishDailyReview() {
+      document.getElementById('reviewBody').classList.add('hidden');
+      document.getElementById('reviewSummaryBody').classList.remove('hidden');
+
+      const pct = Math.round((reviewCorrect / REVIEW_ITEMS.length) * 100);
+      const xpEarned = reviewCorrect * 20;
+      userState.xp += xpEarned;
+      saveState();
+
+      document.getElementById('reviewSummaryScore').textContent = `Сэргээн санах мэдлэг: ${reviewCorrect}/${REVIEW_ITEMS.length} (${pct}%) • +${xpEarned} XP`;
+      const adv = document.getElementById('reviewSummaryAdvice');
+      if (reviewMistakes.length === 0) {
+        adv.innerHTML = `<span class="text-emerald-700 font-bold">Бүгдийг зөв саналаа! Таны ой санамж 100% хэвийн байна.</span>`;
+      } else {
+        adv.innerHTML = `<strong>Алдсан сэдвүүдээ давтахыг санал болгож байна:</strong>` +
+          reviewMistakes.map(m => `<div class="mt-1">• ${m.grade}-р анги: <strong>${m.topic}</strong></div>`).join('');
+      }
+      lucide.createIcons();
+    }
+
+    /* -------------------------------------------------------------
+       10. APP ENTRYPOINT
+    ------------------------------------------------------------- */
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      updateUI();
+      lucide.createIcons();
+      setupOtpInputListeners();
+      buildPageMathBackground();
+      checkUserFlowOnStartup();
+      const wb = sessionStorage.getItem('erdemWelcomeBack');
+      if (wb !== null) {
+        sessionStorage.removeItem('erdemWelcomeBack');
+        showToast(`Тавтай морилно уу${wb ? ', ' + wb : ''}! Өмнөх явц сэргээгдлээ.`, 'success');
+      }
+    });
+  </script>
+</body>
+</html>
+
